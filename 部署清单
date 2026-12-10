@@ -1,0 +1,227 @@
+# SolidWorks MCP 部署清单
+
+> 基于分享会话《SolidWorks MCP 查询与自动绘图探索》整理 · 面向生产环境 SOLIDWORKS 2023 SP5
+>
+> 原文件：`SolidWorks-MCP-部署清单.html`（2026-12-09 生成）；本文件为其 Markdown 等价版，正文内容保持原样。
+>
+> **生产环境** · **SOLIDWORKS 2023 SP5** · **商业授权 Standard+** · **本地 stdio MCP** · **TISAX 合规视角**
+
+---
+
+## 一、结论先行
+
+> **2023 SP5 落在 hjbaard 方案的明确支持区间（2020+），可作为主力方案直接推进；wzyn 与 cadmcp 的公开验收基线分别是 SW2026 和 SW2025，在 2023 SP5 上属于「待实测」，不能直接引用其结论。**
+>
+> 建议路径：**开发机验链路 → 测试机（2023 SP5 正版）做最小闭环 → 能力扩展实测 → 生产环境受控接入**。生产机只使用正版授权，且不在生产实例上直接跑自动建模。
+
+---
+
+## 二、方案兼容性判定（针对 2023 SP5）
+
+| 方案                                                                  | 2023 SP5 判定 | 依据                                                                                                                  | 定位       |
+| ------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- | -------- |
+| **hjbaard/SolidWorks-MCP**<br />官方 Registry 收录 · 88 工具              | ✅ 舒适区       | 要求 SOLIDWORKS 2020 或更新；已有 2020 SP5 / 2025 / 2026 / 2027 自检通过记录，中文界面在支持语言内；`uvx solidworks-mcp` 一行接入，自带 `--selftest` | **主力方案** |
+| **wzyn20051216/solidworks-automation-skill**<br />中文 GB 工程图 · 72 工具 | ⚠️ 待实测      | 原生建模真机验收基线为 SW2026 SP1.1，部分能力有 SW2024 记录，公开资料未见 2023 验证；需在本机跑 `cad_doctor.py` + `sw_capability_probe.py` 后以探测结果为准   | 阶段 2     |
+| **pakupaku5260/cad-mcp（pycadmcp）**<br />170 工具 · Fake backend       | ⚠️ 待实测      | README 明确写 Windows + SolidWorks 2025 运行中；但 Fake backend 不依赖 SolidWorks，可无障碍用于阶段 0                                   | 仅阶段 0    |
+| **chrisncm17/solidworks-mcp**<br />教育/学生版实测                         | — 不适用       | 面向 3DEXPERIENCE Students 版，工程图带教育版水印，不满足生产交付要求                                                                      | 排除       |
+
+> **授权层级**：MCP 走标准 COM API，Standard 起即可覆盖零件/装配/工程图/钣金/焊件/STEP-STL-PDF 导出；不需要 Professional，更不需要 Premium（且 Simulation/FEA、装配体工程图、PDM、Toolbox 恰恰是多数 MCP 项目明确不支持的部分）。
+
+---
+
+## 三、生产环境红线（先读这一条）
+
+> **生产机必须使用正版授权介质。** 你此前提供的 `DS.SolidWorks.2023.SP5.0溪风博客\_SolidSQUAD_` 属于第三方破解补丁，其步骤（断网、伪造序列号注册表、覆盖程序目录、LoaderEnabler 绕过校验）不能用于生产环境：
+>
+> 1. 违反达索许可协议、构成软件资产合规不符合项（TISAX 基于 VDA ISA，对软件许可与资产管理有明确要求）；
+> 2. 破解文件来源不可信，在生产机上引入供应链风险；
+> 3. 断网/绕过校验会让许可状态不可审计，与你的合规体系直接冲突。
+>
+> **本清单全部基于正版授权前提编写。**
+
+| 风险                 | 后果                           | 管控措施                                  |
+| ------------------ | ---------------------------- | ------------------------------------- |
+| 非正版/破解介质上生产机       | 许可合规失败、TISAX 不符合项、供应链风险      | 只用达索官方或经销商渠道介质；保留许可凭证备查               |
+| 生产实例直接跑自动建模        | 误改生产数据、图纸版本污染                | 测试机/镜像完成全部验收后，生产侧只读或受控写入              |
+| 多客户端并发调用 COM       | COM 是 STA 串行锁，SolidWorks 易崩溃 | 加互斥/队列，同一时间只接一个客户端                    |
+| 许可过期未重新激活          | 弹激活提示，自动化静默阻塞                | 监控永久许可年度重激活到期日；SNL 并发额度预留 1 个给 MCP 会话 |
+| 只看工具返回 `{ok:true}` | 错误几何流入下游                     | 体积/质量回读 + 文件落盘双重验收                    |
+
+---
+
+## 四、Gate 0 · 前置条件核查
+
+> 任一项不满足就不要进入阶段 1。
+
+- [ ] 生产机 SolidWorks 2023 SP5 已安装且可正常打开建模（非试用过期状态）
+- [ ] 授权为商业版 Standard 及以上，许可凭证可追溯 `[TISAX]`
+- [ ] 永久许可已完成本年度重新激活（2022 起每年需重激活），确认未过期
+- [ ] 若使用 SNL 网络许可：测试机与生产机可连通许可服务器，且并发额度可再容纳 1 个会话
+- [ ] 默认零件模板为 Y-up（SW 默认即可）；若被改过，重建 Y-up `.prtdot` 并设为默认
+- [ ] 已手工启动一次 SolidWorks，完成 COM 组件注册
+- [ ] 生产机具备可交互桌面会话（非无头/纯服务模式），且有保活机制
+
+---
+
+## 五、阶段 0 · 无 SolidWorks 验证 MCP 链路
+
+> 目标：在开发机上先跑通 MCP 连通与工具调用，不依赖任何 CAD 环境。
+
+- [ ] 确认 Python ≥ 3.11（`python -V`）
+- [ ] 安装 pycadmcp（0.4.0，PyPI 带 provenance 签名）：`pip install pycadmcp`
+- [ ] 自检：`cadmcp doctor --backend fake`，应输出 executor 状态正常
+- [ ] 预演安装：`cadmcp install --client claude --dry-run`（去掉 `--dry-run` 才落盘）
+- [ ] WorkBuddy 侧写入 `~/.workbuddy/mcp.json`，使用 fake backend
+- [ ] 到连接器管理页对新服务点「信任」
+- [ ] 验收：工具列表可见（约 163 个，README 写 170，以实装版本为准）
+
+### fake backend 配置
+
+```json
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "cadmcp",
+      "args": ["serve", "--transport", "stdio", "--backend", "fake"]
+    }
+  }
+}
+```
+
+---
+
+## 六、阶段 1 · 测试机真机最小闭环（2023 SP5）
+
+> 目标：用 hjbaard 方案完成「自然语言 → 原生零件 → 回读验证 → 导出」闭环。**全程在测试机，不动生产实例。**
+
+- [ ] 安装 uv：`winget install --id astral-sh.uv -e`
+- [ ] 启动 SolidWorks 2023 SP5 并保持打开（server 只 attach，不会替你启动）
+- [ ] 确认许可未过期、SNL 可连（若走网络许可）
+- [ ] 运行自检：`uvx solidworks-mcp --selftest`，**全绿再往下走**（输出含版本、语言、模板状态、工具区可用性）
+- [ ] 注册到客户端：`claude mcp add solidworks -- uvx solidworks-mcp`
+- [ ] WorkBuddy 侧 `mcp.json` 切换到 uvx 方式并重新信任
+- [ ] 执行验收提示词（见下）
+- [ ] 三信号验收：体积与手算一致 + STL 实际落盘 + 全程 `{ok:true}` 而非 `{ok:false,error}`
+
+### 验收提示词（直接照抄，自带校验）
+
+```text
+Design a 100 × 80 × 8 mm mounting plate with a Ø16 mm centre bore,
+four counterbored M5 holes 12 mm from the corners and R5 corners.
+Check the volume against your own calculation, then export a fine STL.
+```
+
+### 主力方案 mcp.json
+
+```json
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "uvx",
+      "args": ["solidworks-mcp"]
+    }
+  }
+}
+```
+
+> 该项目设计原则是 **fails loud** —— 失败会明确报错，不会静默给出错误几何。所以「报错」比「看起来成功」更可信。
+
+---
+
+## 七、阶段 2 · 中文 GB 工程图能力扩展（2023 SP5 需实测）
+
+> 此阶段针对中文 GB 工程图、真实螺纹、装配干涉、钣金、FEA 等进阶能力。**官方验收基线是 SW2026 SP1.1，2023 SP5 不在公开验证列表内** —— 必须以本机 `cad_doctor.py` 和 `sw_capability_probe.py` 的输出为准，不可直接引用维护者的结论。
+
+- [ ] 安装技能包：`npx github:wzyn20051216/solidworks-automation-skill --target claude`
+- [ ] 或手动：`git clone --depth 1 https://github.com/wzyn20051216/solidworks-automation-skill.git`
+- [ ] 安装依赖：`pip install -r requirements.txt -r mcp-server/requirements.txt`
+- [ ] **2023 SP5 关键步骤**：`python scripts\cad_doctor.py`（只读自检，不开关 CAD）
+- [ ] **2023 SP5 关键步骤**：`python scripts\sw_capability_probe.py`（类型库与能力清单）
+- [ ] 注册 MCP：`node mcp-server\register_all_ai_mcp.js --install-dependencies`
+- [ ] 确认 discovery 模式：默认 `SW_MCP_DISCOVERY=search` 只暴露 3 个检索入口，72 个原生工具按需发现；要看全量设为 `full`（这是省上下文设计，不是没装全）
+- [ ] 用探测结果更新本清单的能力矩阵，标注 2023 SP5 实际可用/不可用项
+
+---
+
+## 八、阶段 3 · 生产环境受控接入
+
+> 目标：把已验证的能力安全接入生产，满足合规与可审计要求。
+
+- [ ] 阶段 1–2 已在测试机镜像完成全部验收，并形成验收记录
+- [ ] 确认生产授权为商业版 Standard+ 且未过期；年度重激活到期日已纳入监控 `[TISAX]`
+- [ ] SNL 并发额度核查：MCP 会额外占用 1 个 SolidWorks 会话，已预留
+- [ ] 配置专用服务账号并最小化权限（MCP 以当前用户身份操作 SolidWorks）
+- [ ] 实现 COM 调用的互斥/排队，禁止多客户端并发；同一时间只接一个客户端
+- [ ] SolidWorks 桌面会话保活机制已就位（server 只 attach 不启动）
+- [ ] MCP 走本地 stdio，不暴露网络端口；如需远程接入走受控通道
+- [ ] 工具调用纳入变更管理与审计日志，保留提示词与回读结果 `[TISAX]`
+- [ ] 备份原 `mcp.json`，准备回滚预案
+- [ ] 上线前再跑一次 `--selftest` + 验收提示词，确认全绿
+
+---
+
+## 九、命令速查
+
+### 阶段 0 · 无 SW 验证
+
+```powershell
+python -V
+pip install pycadmcp
+cadmcp doctor --backend fake
+cadmcp install --client claude --dry-run
+```
+
+### 阶段 1 · 主力方案
+
+```powershell
+winget install --id astral-sh.uv -e
+uvx solidworks-mcp --selftest
+claude mcp add solidworks -- uvx solidworks-mcp
+```
+
+### 阶段 2 · 能力扩展
+
+```powershell
+npx github:wzyn20051216/solidworks-automation-skill --target claude
+python scripts\cad_doctor.py
+python scripts\sw_capability_probe.py
+```
+
+### 验收判据
+
+```text
+体积与手算一致
+STL 实际落盘
+返回 {ok:true} 而非 {ok:false,error}
+```
+
+---
+
+*基于分享会话 `conversation-data.json` 整理 · 生成于 2026-12-09 · HTML 版勾选状态自动保存在本机浏览器*
+
+---
+
+# 附录 · 2026-12-10 实测状态更新
+
+> **以下内容不属于原清单**，是后续本机实证与官方原文核实的结论，用于校正上方已过时的表述。上方正文按要求保持原样未改动。
+
+| 原清单表述                                             | 实测 / 核实结果                                                                                                                                                                                                                                                                        | 结论                                                                                             |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 「2023 SP5 落在支持区间」为推断；wzyn/cadmcp「待实测」             | 本机 `uvx solidworks-mcp --selftest` **15/15 全绿**，识别 `SOLIDWORKS 2023 (revision 31.5.0), language chinese-simplified`；体积回读 40×20×10→8000 mm³、改 10→25→20000 mm³ 与手算吻合；真实螺纹 M10×1.5 去除 267.969 mm³ vs 手算 267.966；STL/STEP 往返一致；通孔、盲孔、圆角、旋转体、孔向导 ISO M3、材料 6061、镜像、雕刻文字、删特征、装配体创建全部通过 | 2023 SP5 由「推断可用」升级为**本机已验证**。README 官方已验证列表仍为 2020 SP5 / 2024 SP5 / 2025 / 2026 / 2027，本机是额外实例 |
+| 「工具列表可见」                                          | WorkBuddy 连接器管理页 `solidworks` 绿点、**88/88 工具已启用**                                                                                                                                                                                                                                 | 阶段 1 的配置层已打通                                                                                   |
+| Gate 0「默认零件模板为 Y-up，若被改过需重建」                      | selftest 显示模板为 `(none set)`，仍全绿；`part template units: millimetres` 正确                                                                                                                                                                                                            | **不必强制手工设模板**，只要默认模板没被改坏即可                                                                     |
+| Python ≥ 3.11                                     | 测试机实际 Python 3.14.11 / pywin32 312 / mcp 1.30.0，全绿                                                                                                                                                                                                                               | 3.14 也已验证可用                                                                                    |
+| `winget install --id astral-sh.uv -e`             | uv 官方安装文档原文为 `winget install --id=astral-sh.uv -e`（`--id=` 带等号）                                                                                                                                                                                                                  | 命令已修正，见现场执行手册                                                                                  |
+| `claude mcp add solidworks -- uvx solidworks-mcp` | WorkBuddy 不走 Claude CLI；正确做法是写 `~/.workbuddy/mcp.json` 后在**连接器管理页点「信任」**，写完不会自动生效                                                                                                                                                                                                | 已按平台机制修正                                                                                       |
+| 未覆盖的企业环境坑                                         | README Troubleshooting 原文四条：`uvx --system-certs`（TLS 检查）、多客户端设 `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1`、关闭增强图形性能（否则图纸劣化到 16s/0 尺寸）、`gen_py` 缓存导致首次 COM 慢或 `EnsureModule` 错误                                                                                                         | 已补入现场执行手册 C 节                                                                                  |
+| 未覆盖的工程图问题                                         | 后续实测发现：企业 `NEVEM-机加.DRWDOT` 内部图纸格式引用失效路径，导致 `make_drawing` 出图无图框；**不是 MCP 缺接口**。直接用 `NEVEM-通用.slddrt` 建图可出完整企业图框（953 字符）                                                                                                                                                         | 修复指引见 `NEVEM模板修复-第一步操作指引.html`；标题栏字段填充仍需给 MCP 加 `set_custom_property` 工具                       |
+
+**未变化、继续有效的约束：**
+
+- 生产机正版授权红线（破解介质不进测试/生产链路）—— 保持有效。
+- COM 为 STA 串行锁、必须互斥排队、SolidWorks 需保持桌面会话打开 —— 保持有效。
+- SNL 并发额度为 MCP 预留 1 个会话、永久许可年度重激活到期日纳入监控 —— 保持有效。
+- TISAX 视角：工具调用纳入变更与审计日志，保留提示词和回读结果 —— 保持有效。
+- 验收三信号（体积一致 + STL 落盘 + `{ok:true}`）—— 保持有效，且已在 selftest 层面得到实证支持。
+
+*附录整理于 2026-12-10 · 依据：本机 selftest 输出、WorkBuddy 连接器页截图、hjbaard README 原文、uv 官方安装文档、NEVEM 模板六组 COM 实测*
