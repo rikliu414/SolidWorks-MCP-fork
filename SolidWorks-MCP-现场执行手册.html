@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SolidWorks MCP × WorkBuddy 现场执行手册 · 环境从零建 / V0–V5 / 排查</title>
+<style>
+  :root{
+    --bg:#f4f6f9;--card:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;
+    --blue:#2563eb;--blue-d:#1e40af;--green:#059669;--green-bg:#ecfdf5;
+    --amber:#d97706;--amber-bg:#fffbeb;--red:#dc2626;--red-bg:#fef2f2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.66;font-size:14px}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px 60px}
+  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:32px 0 26px;margin-bottom:20px}
+  header .wrap{padding-bottom:0}
+  h1{font-size:24px;margin:0 0 7px}
+  .sub{opacity:.88;font-size:13.5px}
+  .tags{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);padding:3px 11px;border-radius:20px;font-size:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  h2{font-size:18px;margin:0 0 14px;padding-left:11px;border-left:4px solid var(--blue);line-height:1.3}
+  h3{font-size:15px;margin:22px 0 8px;color:var(--blue-d);padding-top:6px;border-top:1px dashed var(--line)}
+  h4{font-size:13.5px;margin:14px 0 5px;color:#374151}
+  p{margin:8px 0}
+  .lead{background:var(--green-bg);border-left:4px solid var(--green);padding:14px 16px;border-radius:0 8px 8px 0}
+  .alert{background:var(--red-bg);border-left:4px solid var(--red);padding:14px 16px;border-radius:0 8px 8px 0}
+  .note{background:var(--amber-bg);border-left:4px solid var(--amber);padding:14px 16px;border-radius:0 8px 8px 0}
+  .fact{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:12px 15px;margin:10px 0;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f9fafb;font-weight:600;color:#374151}
+  code{background:#f3f4f6;border:1px solid #e5e7eb;border-radius:4px;padding:1px 5px;font-family:Consolas,"Courier New",monospace;font-size:12.5px;color:#b91c1c}
+  pre{background:#111827;color:#e5e7eb;border-radius:8px;padding:13px 16px;overflow-x:auto;font-size:12.5px;line-height:1.55;margin:9px 0}
+  pre code{background:none;border:none;color:inherit;padding:0}
+  .src{font-size:11.5px;color:var(--muted)}
+  .tagx{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;margin-left:5px;font-weight:600;vertical-align:middle}
+  .b-g{background:#d1fae5;color:#065f46}.b-a{background:#fef3c7;color:#92400e}.b-r{background:#fee2e2;color:#991b1b}.b-b{background:#dbeafe;color:#1e40af}
+  ul{margin:8px 0;padding-left:22px}li{margin:5px 0}
+  ul.check{list-style:none;padding:0;margin:8px 0}
+  ul.check li{display:flex;gap:11px;align-items:flex-start;padding:8px 10px;border:1px solid transparent;border-radius:7px}
+  ul.check li:hover{background:#f9fafb;border-color:var(--line)}
+  input[type=checkbox]{width:17px;height:17px;margin-top:2px;flex:none;accent-color:var(--blue);cursor:pointer}
+  ul.check li.done label{text-decoration:line-through;color:#9ca3af}
+  label{cursor:pointer}
+  .ok{color:var(--green);font-weight:600}.warn{color:var(--amber);font-weight:600}.no{color:var(--red);font-weight:600}
+  .progress{position:sticky;top:0;z-index:9;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:10px 15px;margin-bottom:18px;display:flex;align-items:center;gap:14px;box-shadow:0 2px 8px rgba(16,24,40,.06)}
+  .bar{flex:1;height:8px;background:#e5e7eb;border-radius:6px;overflow:hidden}
+  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2563eb,#059669);transition:width .25s}
+  .pct{font-size:13px;font-weight:600;color:var(--blue-d);white-space:nowrap}
+  .btn{background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 11px;font-size:12px;color:var(--muted);cursor:pointer}
+  .btn:hover{border-color:var(--blue);color:var(--blue)}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:28px}
+  @media print{body{background:#fff}header{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{break-inside:avoid;box-shadow:none}.btn{display:none}.progress{position:static}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>SolidWorks MCP × WorkBuddy 现场执行手册</h1>
+  <div class="sub">测试阶段 · Windows 11 · SOLIDWORKS 2023 SP5 · 环境从零建（Python / winget / Git / uv / mcp.json）+ 六层验证 + 实测坑排查</div>
+  <div class="tags"><span class="tag">A · 环境从零建</span><span class="tag">B · V0–V5 验证</span><span class="tag">C · 四坑排查</span><span class="tag">命令可溯源</span></div>
+</div></header>
+
+<div class="wrap">
+
+  <div class="progress">
+    <span style="font-size:13px;font-weight:600;white-space:nowrap">执行进度</span>
+    <div class="bar"><i id="bar"></i></div>
+    <span class="pct" id="pct">0 / 0</span>
+    <button class="btn" id="reset">重置</button>
+  </div>
+
+  <div class="card">
+    <h2>前置判断 · 部署拓扑（先确认，否则后面全白做）</h2>
+    <div class="alert">
+      <strong>这个 MCP server 是 stdio 本地服务，通过 COM 附加到「正在运行」的 SolidWorks，官方没有提供 HTTP/远程 transport。</strong>
+      因此 <strong>WorkBuddy 客户端与 SolidWorks 必须在同一台 Windows 机器上</strong>。
+    </div>
+    <table style="margin-top:12px">
+      <tr><th style="width:34%">你的拓扑</th><th style="width:14%">可行性</th><th>处理</th></tr>
+      <tr><td>WorkBuddy 和测试机（装 SW2023 SP5 的 Win11）<strong>是同一台</strong></td><td class="ok">✅ 直接可行</td><td>按本手册 A → B → C 顺序执行</td></tr>
+      <tr><td>WorkBuddy 在这台电脑，SW 在<strong>另一台</strong>测试机</td><td class="no">❌ stdio 不通</td><td>二选一：① 在测试机上装 WorkBuddy，人机交互在测试机完成；② 放弃跨机方案，不要试图用网络转发 stdio（官方未支持）</td></tr>
+    </table>
+    <p class="src">依据：README Requirements「Windows, with SolidWorks installed, licensed and running」；Troubleshooting「No running SolidWorks found ... attaches to the active instance via GetActiveObject」。仓库未提供远程 transport。</p>
+  </div>
+
+  <!-- ============ PART A ============ -->
+  <div class="card">
+    <h2>A · 环境从零建（每一步都有命令与判据）</h2>
+    <p>以下命令在<strong>与 SolidWorks 同机的 Windows PowerShell</strong> 中执行。路径用 <code>$env:USERPROFILE</code> 自动适配测试机用户名。按顺序做，每步确认判据再往下。</p>
+
+    <h3>A0 · 环境体检：一次看清缺什么</h3>
+    <pre><code>winget --version
+python --version
+py --list
+pip --version
+git --version
+uv --version
+uvx --version</code></pre>
+    <p>逐条看输出，缺哪个补哪个（后面各节对应）。<strong>注意</strong>：Win11 上 <code>python</code> 可能触发 Microsoft Store 跳转而非真实解释器——见 A2 的坑 1。</p>
+    <div class="fact">
+      <strong>哪些是真正必需的？</strong>
+      <ul style="margin:6px 0 0">
+        <li><strong>uv / uvx：必需</strong>。它是启动 server 的载体。</li>
+        <li><strong>Python：不是严格必需，但强烈建议装</strong>。README 原文「Python 3.11+ (uv fetches one if needed)」——uv 会自己取一个。但装了便于跑 A2/A3 验证和 V1/V4/V5 的开发脚本。</li>
+        <li><strong>Git：仅深度验证需要</strong>（V1/V4/V5 要 clone 仓库）。只做 V2/V3 可不装。</li>
+        <li><strong>winget：强烈建议有</strong>，是装 uv/Python/Git 最省事的方式。</li>
+      </ul>
+    </div>
+
+    <h3>A1 · 确认 winget 可用</h3>
+    <pre><code>winget --version</code></pre>
+    <p>Win11 一般自带「应用安装程序」（App Installer）即含 winget。若提示找不到命令：开始菜单搜 <code>App Installer</code> 打开一次完成初始化，或到 Microsoft Store 更新/安装它。<span class="src">（winget 是 Windows 包管理器，Python/Git/uv 官方安装文档都给出了 winget 方式。）</span></p>
+
+    <h3>A2 · 安装 Python（详细）</h3>
+    <h4>2.1 选哪个版本 —— 先说结论</h4>
+    <table>
+      <tr><th style="width:20%">来源</th><th style="width:26%">给出的版本</th><th>说明</th></tr>
+      <tr><td>README 硬性要求</td><td><strong>≥ 3.11</strong></td><td>原文「Python 3.11+ (uv fetches one if needed)」；只写了下限，<strong>没有写上限</strong></td></tr>
+      <tr><td>Microsoft Learn</td><td>3.14 或更高</td><td>其 winget 示例为 <code>winget install Python.Python.3.14</code></td></tr>
+      <tr><td>python.org 当前最新</td><td>3.15.3（2026-12-08 发布）</td><td>官网提供 64-bit Windows installer；同页还有 Python install manager 26.4</td></tr>
+    </table>
+    <div class="note">
+      <strong>测试机建议装 3.13 或 3.14，不要追 3.15.3。</strong>理由：3.15.3 在 2026-12-08 发布，到今天（12-09）只有一天，属于刚出炉的尝鲜版；而本方案的依赖链（PyPI 包、pywin32/makepy 早期绑定）在 3.13/3.14 上有更成熟的兼容性。README 只保证 ≥3.11，没有对 3.15 做任何声明——追新等于自己承担兼容风险。本机已核实为 <strong>Python 3.13.14</strong>，可作为参考基线。
+    </div>
+
+    <h4>2.2 路径 A · winget 安装（推荐，最省事）</h4>
+    <pre><code>winget install Python.Python.3.14 -e
+# 或指定 3.13：
+winget install Python.Python.3.13 -e</code></pre>
+    <p class="src">包 ID 来源：Microsoft Learn「Set up your Python development environment on Windows」原文示例 <code>winget install Python.Python.3.14</code>。3.13 的包 ID 按同一命名规则列出，安装前可用 <code>winget search Python.Python</code> 确认本机 winget 源里实际存在的版本。</p>
+
+    <h4>2.3 路径 B · python.org 安装器（需要 GUI 交互）</h4>
+    <ol>
+      <li>打开 <a href="https://www.python.org/downloads/windows/">python.org/downloads/windows/</a>，在 <code>Python 3.13.x</code> 或 <code>3.14.x</code> 条目下点 <strong>Windows installer (64-bit)</strong>（文件名形如 <code>python-3.13.x-amd64.exe</code>）。<strong>不要</strong>下 embeddable package（那是嵌入式包，不含 pip 和完整安装流程）。</li>
+      <li>双击运行安装器。</li>
+      <li><strong>关键一步</strong>：勾选窗口底部的 <code>Add python.exe to PATH</code>（官方培训文档原文："On Windows, make sure to check Add Python to PATH before clicking Install Now"）。<span class="no">漏勾会导致后面所有 <code>python</code> / <code>pip</code> 命令找不到。</span></li>
+      <li>点 <strong>Install Now</strong>，等进度条走完。若弹 UAC 提权，点「是」。</li>
+      <li>完成后<strong>关闭并重新打开 PowerShell</strong>（PATH 变更不会作用于已开窗口）。</li>
+    </ol>
+    <p class="src">来源：Microsoft Learn 培训模块「Install Python and VS Code」原文步骤；python.org 下载页提供各版本 Windows installer 链接。</p>
+
+    <h4>2.4 路径 C · Microsoft Store（最简，但注意差异）</h4>
+    <p>Microsoft Store 搜 Python 安装。Microsoft Learn 说明：<strong>Store 版会自动配置 PATH 并提供自动更新</strong>，装完即可 <code>python --version</code> 验证。<span class="warn">但 Store 版不含 <code>py</code> launcher</span>—— Learn 原文：「the py command is not included」。</p>
+
+    <h4>2.5 验证 Python 安装</h4>
+    <pre><code>python --version
+py --list
+where python</code></pre>
+    <p><strong>判据：</strong><code>python --version</code> 打印 3.11+ 的版本号；<code>where python</code> 指向你刚装的路径（python.org 版通常在 <code>%LOCALAPPDATA%\Programs\Python\...</code>）。</p>
+
+    <h4>2.6 Python 安装的两个高频坑（Microsoft Learn 原文）</h4>
+    <div class="fact">
+      <p style="margin:0 0 8px"><strong>坑 1：跑 <code>python</code> 却打开了 Microsoft Store。</strong>这是 Windows 的「应用执行别名」快捷方式在作祟。处理：开始菜单搜「管理应用执行别名」(Manage app execution aliases)，进入后把 <code>App Installer</code> 下两条 Python 相关条目关掉。若已从 python.org 安装并勾选了 Add to PATH，新 <code>python</code> 命令会优先于该快捷方式。</p>
+      <p style="margin:0"><strong>坑 2：<code>py</code> 命令找不到。</strong>Learn 明确：<code>py.exe</code> launcher 只对 python.org 安装的版本有效，Store 版没有。不影响本方案（我们用 <code>python</code> 和 <code>uv</code>，不依赖 py），但若你习惯用 py，请走路径 A 或 B。</p>
+    </div>
+
+    <h3>A3 · 确认 pip（开发验证脚本需要）</h3>
+    <pre><code>python -m pip --version
+python -m pip install --upgrade pip</code></pre>
+    <p><strong>判据：</strong>第一条打印 pip 版本与关联的 Python 路径。用 <code>python -m pip</code> 而非裸 <code>pip</code>，可避免多 Python 版本时 pip 指向错解释器。<span class="src">说明：V2/V3 用 uvx 拉包，不依赖 pip；但 V1/V4/V5 的 <code>pip install -e .[dev]</code> 需要它。Microsoft Learn 也提示 pip 安装到无权限目录会失败，建议用虚拟环境——我们正是用 <code>python -m venv .venv</code>。</span></p>
+
+    <h3>A4 · 安装 Git（仅深度验证需要）</h3>
+    <pre><code>winget install --id Git.Git -e --source winget
+git --version</code></pre>
+    <p class="src">来源：git-scm.com 官方下载页「Using winget tool」原文命令。官方特别注明：<strong>winget 里的 <code>Git.Git</code> 包不是 Git for Windows 项目维护的，可能偏离官方最新版本</strong>。若你要求版本严格对齐，从 git-scm.com 下载 x64 Standalone Installer（当前 2.56.1）手动安装。</p>
+    <p><strong>判据：</strong><code>git --version</code> 返回版本号。装完需重开 PowerShell 才能识别。</p>
+
+    <h3>A5 · 安装 uv（必需）</h3>
+    <h4>方法 1 · winget（uv 官方文档列出，推荐）</h4>
+    <pre><code>winget install --id=astral-sh.uv -e</code></pre>
+    <h4>方法 2 · 独立安装器（winget 不可用或公司网络受限时）</h4>
+    <pre><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre>
+    <p class="src">来源：uv 官方文档 Installation methods → WinGet / Standalone installer，逐字引用。</p>
+
+    <h3>A6 · 验证 uv / uvx 并刷新 PATH</h3>
+    <p>关闭并重新打开 PowerShell（winget 装完 PATH 不会在当前会话生效），然后：</p>
+    <pre><code>uv --version
+uvx --version</code></pre>
+    <p><strong>判据：</strong>两条命令都打印版本号。<span class="warn">若提示"不是内部或外部命令"</span>：重开终端；仍不行则手工把 <code>%LOCALAPPDATA%\Programs\uv</code>（独立安装器为 <code>%USERPROFILE%\.local\bin</code>）加入 PATH。</p>
+
+    <h3>A7 · 建 WorkBuddy 配置目录</h3>
+    <pre><code>New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.workbuddy"</code></pre>
+    <p>若测试机已装 WorkBuddy，目录通常已存在，此命令无副作用。</p>
+
+    <h3>A8 · 写 mcp.json（标准配置）</h3>
+    <p>整段复制执行（用无 BOM 的 UTF-8 写入，避免 JSON 解析问题）：</p>
+    <pre><code>$cfg = @'
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "uvx",
+      "args": ["solidworks-mcp"]
+    }
+  }
+}
+'@
+[System.IO.File]::WriteAllText("$env:USERPROFILE\.workbuddy\mcp.json", $cfg, (New-Object System.Text.UTF8Encoding $false))</code></pre>
+    <p><strong>判据：</strong>文件生成在 <code>C:\Users\&lt;你的用户名&gt;\.workbuddy\mcp.json</code>。</p>
+    <h4>变体 A8-TLS · 公司网络做 TLS 检查、uvx 下载报证书错时</h4>
+    <p>把 args 改为（README 指定 <code>--system-certs</code>，放在包名前面）：</p>
+    <pre><code>"args": ["--system-certs", "solidworks-mcp"]</code></pre>
+    <h4>变体 A8-MULTI · 同一 SolidWorks 会接多个 MCP 客户端时</h4>
+    <pre><code>"env": { "SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF": "1" }</code></pre>
+    <p class="src">README 原文要求「Start every server with the environment variable ...」但未给 JSON 片段；<code>env</code> 是 MCP 配置标准字段。退路：启动 WorkBuddy 前先执行 <code>$env:SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF = "1"</code>。你目前只接 WorkBuddy 一个客户端，可先不加。</p>
+
+    <h3>A9 · 校验 JSON 语法</h3>
+    <pre><code>Get-Content "$env:USERPROFILE\.workbuddy\mcp.json" -Raw | ConvertFrom-Json</code></pre>
+    <p><strong>判据：</strong>能正常输出 <code>mcpServers → solidworks → command: uvx</code>。若报解析错误，回到 A8 检查引号是否全为英文直引号。</p>
+
+    <h3>A10 · 在 WorkBuddy 里信任新服务（关键，不会自动生效）</h3>
+    <ul class="check">
+      <li><input type="checkbox" id="a6a"><label for="a6a">确认测试机上已安装并登录 WorkBuddy（stdio 链路要求与 SW 同机）</label></li>
+      <li><input type="checkbox" id="a6b"><label for="a6b">打开 WorkBuddy → 连接器管理页 → 右上角「自定义连接器」入口</label></li>
+      <li><input type="checkbox" id="a6c"><label for="a6c">找到 <code>solidworks</code>，点「信任」</label></li>
+      <li><input type="checkbox" id="a6d"><label for="a6d">新建对话，确认工具列表里出现 solidworks 的工具（README 原文 88 个）</label></li>
+    </ul>
+    <p class="src">依据：WorkBuddy 平台机制——写完 mcp.json 需到自定义连接器入口点「信任」才会加载。</p>
+
+    <h3>A ✓ · 环境就绪判定</h3>
+    <div class="lead"><code>uvx --version</code> 可用、<code>mcp.json</code> 校验通过、WorkBuddy 里能看到 solidworks 工具列表 —— 三项同时成立，进入 B 节验证。</div>
+  </div>
+
+  <!-- ============ PART B ============ -->
+  <div class="card">
+    <h2>B · V0–V5 六层验证操作清单</h2>
+    <p>每层有明确判据。任一层不通过就<strong>停在本层</strong>，按 C 节排查，不要带着问题往下走。</p>
+
+    <h3>V0 · 环境层</h3>
+    <ul class="check">
+      <li><input type="checkbox" id="v0a"><label for="v0a"><code>python --version</code> → 3.11 以上（建议 3.13/3.14）</label></li>
+      <li><input type="checkbox" id="v0b"><label for="v0b"><code>uv --version</code> / <code>uvx --version</code> 均返回版本号</label></li>
+      <li><input type="checkbox" id="v0c"><label for="v0c">Git 已装（仅做深度验证时需要）</label></li>
+      <li><input type="checkbox" id="v0d"><label for="v0d">SW2023 SP5 已安装、许可激活、能手工新建并保存零件</label></li>
+      <li><input type="checkbox" id="v0e"><label for="v0e">默认零件模板为 Y-up（若被改过：建 Y-up 零件存为 <code>.prtdot</code> → Tools &gt; Options &gt; System Options &gt; Default Templates）</label></li>
+      <li><input type="checkbox" id="v0f"><label for="v0f">关闭 <code>Enhanced graphics performance</code> 并重启 SW（Tools &gt; Options &gt; System Options &gt; Performance）</label></li>
+      <li><input type="checkbox" id="v0g"><label for="v0g">SolidWorks 已启动并保持打开（server 只附加，不启动）</label></li>
+    </ul>
+    <p class="ok">通过判据：全勾。<span class="no">失败：停在 V0，按 C 节对应项排查。</span></p>
+
+    <h3>V1 · COM 连通层 <span class="tagx b-a">需 Git + clone 仓库</span></h3>
+    <pre><code>git clone https://github.com/hjbaard/SolidWorks-MCP.git
+cd SolidWorks-MCP
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .[dev]
+.\.venv\Scripts\python.exe scripts\probe_connection.py</code></pre>
+    <ul class="check">
+      <li><input type="checkbox" id="v1a"><label for="v1a">仓库 clone 成功、venv 建好、开发依赖装完</label></li>
+      <li><input type="checkbox" id="v1b"><label for="v1b"><code>probe_connection.py</code> 输出 SW 版本与语言，无 "No running SolidWorks found"</label></li>
+    </ul>
+    <p class="ok">通过判据：读到运行中的 SolidWorks 实例信息。<span class="no">失败：确认 SW 先启动；首次调用慢属 <code>gen_py</code> 生成，等它完成。</span></p>
+
+    <h3>V2 · 2023 SP5 兼容层（本次最关键）</h3>
+    <pre><code>uvx solidworks-mcp --selftest</code></pre>
+    <ul class="check">
+      <li><input type="checkbox" id="v2a"><label for="v2a">selftest 执行完成，<strong>完整输出已留存</strong>（成功失败都留）</label></li>
+      <li><input type="checkbox" id="v2b"><label for="v2b">输出显示 SW 版本、语言、模板状态</label></li>
+      <li><input type="checkbox" id="v2c"><label for="v2c">各工具区检查全绿</label></li>
+      <li><input type="checkbox" id="v2d"><label for="v2d">若有 enum / 方法签名类失败 → 已跑 <code>scripts\introspect_api.py</code> 重检本机 typelib</label></li>
+    </ul>
+    <p class="ok">通过判据：全绿。<span class="no">失败：这是 2023 SP5 未官方验证的真实风险点，把输出贴回给我逐项判读。</span></p>
+    <p class="src">README 原文：2020 SP5 / 2025 / 2026 / 2027 全项通过；2024 SP5 曾仅材料检查未过、现已修复。<strong>2023 SP5 无记录</strong>，故本层是唯一判据。</p>
+
+    <h3>V3 · WorkBuddy 端到端功能层</h3>
+    <p>在 WorkBuddy 对话窗口粘贴（README 原文提示词，自带校验）：</p>
+    <pre><code>Design a 100 × 80 × 8 mm mounting plate with a Ø16 mm centre bore,
+four counterbored M5 holes 12 mm from the corners and R5 corners.
+Check the volume against your own calculation, then export a fine STL.</code></pre>
+    <ul class="check">
+      <li><input type="checkbox" id="v3a"><label for="v3a">① 体积与手算一致</label></li>
+      <li><input type="checkbox" id="v3b"><label for="v3b">② STL 文件实际落盘（到输出目录确认文件存在）</label></li>
+      <li><input type="checkbox" id="v3c"><label for="v3c">③ 全程返回 <code>{ok:true}</code>，无 <code>{ok:false,error}</code></label></li>
+    </ul>
+    <p class="ok">通过判据：三信号<strong>同时</strong>成立。少一个都不算通过。</p>
+
+    <h3>V4 · Agent 全链路纠错层 <span class="tagx b-a">需 clone 仓库</span></h3>
+    <pre><code>.\.venv\Scripts\python.exe scripts\m1_block.py
+.\.venv\Scripts\python.exe scripts\m2_parametric.py
+.\.venv\Scripts\python.exe scripts\test_mcp_server.py</code></pre>
+    <ul class="check">
+      <li><input type="checkbox" id="v4a"><label for="v4a">M1：新零件→矩形草图→拉伸→质量属性，体积匹配手算</label></li>
+      <li><input type="checkbox" id="v4b"><label for="v4b">M2：改命名尺寸→重建→体积按预期变化</label></li>
+      <li><input type="checkbox" id="v4c"><label for="v4c">M3：stdio 全 MCP 循环 build→measure→correct→export STEP/STL + screenshot</label></li>
+    </ul>
+    <p class="ok">通过判据：三项脚本均通过。<span class="no">失败：属进阶能力问题，不影响 V2/V3 的基础可用性。</span></p>
+
+    <h3>V5 · 稳定性层 <span class="tagx b-a">需 clone 仓库</span></h3>
+    <pre><code>.\.venv\Scripts\python.exe scripts\m5_demo_bracket.py</code></pre>
+    <ul class="check">
+      <li><input type="checkbox" id="v5a"><label for="v5a">M5：支架零件每一步尺寸均验证通过，导出精细 STL</label></li>
+      <li><input type="checkbox" id="v5b"><label for="v5b">连续多次工程图调用，耗时不递增、尺寸数不为 0</label></li>
+      <li><input type="checkbox" id="v5c"><label for="v5c">若接多客户端：加 <code>SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1</code> 后无输入尺寸弹窗卡死</label></li>
+    </ul>
+    <p class="ok">通过判据：三项全过 → 测试阶段验收完成，可进入扩展能力评估。</p>
+    <div class="note" style="margin-top:12px">V1/V4/V5 需要 clone 仓库装开发依赖；<strong>V2/V3 不需要</strong>，uvx 直接拉 PyPI 包即可。日常验收做到 V3 就够。</div>
+  </div>
+
+  <!-- ============ PART C ============ -->
+  <div class="card">
+    <h2>C · 企业环境 4 条实测坑排查清单</h2>
+    <p>全部来自 README Troubleshooting 原文，不是推测。按「症状 → 原因 → 处理 → 验证」组织。</p>
+
+    <h3>坑 1 · 公司网络 TLS 检查导致 uvx 下载失败</h3>
+    <table>
+      <tr><th style="width:14%">环节</th><th>内容</th></tr>
+      <tr><td>症状</td><td><code>uvx</code> 拉取 <code>solidworks-mcp</code> 时报证书错误（certificate errors），发生在检查 TLS 的公司网络里</td></tr>
+      <tr><td>原因</td><td>企业中间人代理替换证书，uv 默认不信任 Windows 证书存储</td></tr>
+      <tr><td>处理</td><td>README 指定：改用 <code>uvx --system-certs solidworks-mcp</code>（用 Windows 信任的证书）。对应 mcp.json 改 <code>"args": ["--system-certs", "solidworks-mcp"]</code></td></tr>
+      <tr><td>验证</td><td>终端直接跑 <code>uvx --system-certs solidworks-mcp --selftest</code> 能正常下载并执行</td></tr>
+    </table>
+
+    <h3>坑 2 · 多客户端调用卡在"输入尺寸值"弹窗约两分钟</h3>
+    <table>
+      <tr><th style="width:14%">环节</th><th>内容</th></tr>
+      <tr><td>症状</td><td>同一 SolidWorks 挂多个 server 或 MCP 客户端时，某次调用等约 2 分钟；界面停在输入尺寸值弹窗</td></tr>
+      <tr><td>原因</td><td>每次工具调用会关闭 SW 全局的该选项、结束时恢复；两个 server 互相覆盖，一个在调用中另一个把它打开</td></tr>
+      <tr><td>处理</td><td>每个 server 都以环境变量 <code>SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1</code> 启动：附加时就关闭该选项并全程保持关闭</td></tr>
+      <tr><td>验证</td><td>多客户端并发场景下连续调用，不再出现弹窗等待</td></tr>
+    </table>
+
+    <h3>坑 3 · 多次调用后图纸变慢、尺寸丢失、SolidWorks 冻结</h3>
+    <table>
+      <tr><th style="width:14%">环节</th><th>内容</th></tr>
+      <tr><td>症状</td><td><code>make_drawing</code> 从 8 秒劣化到 16 秒，随后放置 0 个尺寸，最终 SW 冻结</td></tr>
+      <tr><td>原因</td><td>启用了 Enhanced graphics performance（README 原文记录了这一组对照数据）</td></tr>
+      <tr><td>处理</td><td>Tools &gt; Options &gt; System Options &gt; Performance → 关闭 <code>Enhanced graphics performance</code> → 重启 SolidWorks</td></tr>
+      <tr><td>验证</td><td>关闭后同样调用稳定在约 7 秒，尺寸数正常</td></tr>
+    </table>
+
+    <h3>坑 4 · 首次调用慢或 EnsureModule 错误</h3>
+    <table>
+      <tr><th style="width:14%">环节</th><th>内容</th></tr>
+      <tr><td>症状</td><td>第一次 COM 调用明显卡慢，或报 <code>EnsureModule</code> 错误</td></tr>
+      <tr><td>原因</td><td>首次 COM 调用要在临时 <code>gen_py</code> 目录生成 makepy 类型库包装；本构建强制早期绑定（early binding）</td></tr>
+      <tr><td>处理</td><td>先等它生成完成；若缓存进入坏状态，删除 <code>gen_py</code> 缓存目录后重试</td></tr>
+      <tr><td>验证</td><td>重试后 <code>probe_connection.py</code> 或 selftest 正常返回，无 EnsureModule 错误</td></tr>
+    </table>
+
+    <h3>补充 · 两个高频误判（也是原文明确行为）</h3>
+    <div class="fact">
+      <ul style="margin:0">
+        <li><strong>"No running SolidWorks found"</strong> 不是故障——server 用 <code>GetActiveObject</code> 附加，不会替你启动 SW，必须先手工启动。</li>
+        <li><strong><code>{ok:false,error}</code></strong> 不是工具坏了——设计就是 fails loud，会给出可读原因，比"看起来成功"更可信；读错误信息定位即可。</li>
+      </ul>
+    </div>
+    <h3>补充 · Python / PATH 相关两个坑（来自 Microsoft Learn）</h3>
+    <div class="fact">
+      <ul style="margin:0">
+        <li><strong><code>python</code> 打开 Microsoft Store</strong> → 开始菜单搜「管理应用执行别名」→ 关掉 App Installer 下的 Python 条目；或重装时勾选 Add python.exe to PATH。</li>
+        <li><strong>pip 安装报权限错误</strong> → Learn 说明默认安装位置可能需管理员权限；本方案用 <code>python -m venv .venv</code> 虚拟环境规避。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>命令速查（一页带走）</h2>
+    <pre><code># A0 体检
+winget --version
+python --version ; py --list ; pip --version ; git --version ; uv --version
+
+# A 从零建
+winget install Python.Python.3.14 -e          # Python（建议 3.13/3.14，别追 3.15 尝鲜）
+python -m pip install --upgrade pip
+winget install --id Git.Git -e --source winget  # 深度验证才需要
+winget install --id=astral-sh.uv -e             # uv/uvx（必需）
+uv --version ; uvx --version
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.workbuddy"
+# 写 mcp.json 见 A8（整段 here-string）
+Get-Content "$env:USERPROFILE\.workbuddy\mcp.json" -Raw | ConvertFrom-Json
+# → WorkBuddy 连接器管理页点「信任」
+
+# B 验证
+uvx solidworks-mcp --selftest                      # V2 关键
+# WorkBuddy 对话粘贴验收提示词 → 三信号             # V3 关键
+git clone https://github.com/hjbaard/SolidWorks-MCP.git   # 深度验证才需要
+.\.venv\Scripts\python.exe scripts\probe_connection.py    # V1
+.\.venv\Scripts\python.exe scripts\m5_demo_bracket.py     # V5
+
+# 变体
+uvx --system-certs solidworks-mcp                  # TLS 检查
+env SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1            # 多客户端</code></pre>
+    <p class="src">来源：python.org 下载页；Microsoft Learn「Set up your Python development environment on Windows」与培训模块；git-scm.com 下载页；uv 官方安装文档；GitHub hjbaard/SolidWorks-MCP README（Quickstart / Requirements / Troubleshooting / Development）；WorkBuddy MCP 配置机制。核实日期 2026-12-09。</p>
+  </div>
+
+  <div class="foot">现场执行手册 · 配合《SolidWorks-MCP-WorkBuddy-部署验证方案.html》使用 · 勾选状态自动保存在本机浏览器</div>
+</div>
+
+<script>
+(function(){
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type=checkbox]'));
+  var bar = document.getElementById('bar'), pct = document.getElementById('pct');
+  function paint(){
+    var n = boxes.filter(function(b){return b.checked;}).length;
+    bar.style.width = (boxes.length ? n/boxes.length*100 : 0) + '%';
+    pct.textContent = n + ' / ' + boxes.length;
+    boxes.forEach(function(b){ var li=b.closest('li'); if(li) li.classList.toggle('done', b.checked); });
+    try{ localStorage.setItem('swmcp_field_manual_v2', JSON.stringify(boxes.map(function(b){return b.checked;}))); }catch(e){}
+  }
+  boxes.forEach(function(b){ b.addEventListener('change', paint); });
+  try{ var s=JSON.parse(localStorage.getItem('swmcp_field_manual_v2')||'[]'); if(s.length===boxes.length) boxes.forEach(function(b,i){b.checked=!!s[i];}); }catch(e){}
+  document.getElementById('reset').addEventListener('click', function(){ boxes.forEach(function(b){b.checked=false;}); paint(); });
+  paint();
+})();
+</script>
+</body>
+</html>
