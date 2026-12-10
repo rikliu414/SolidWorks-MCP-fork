@@ -1,0 +1,435 @@
+# SolidWorks MCP × WorkBuddy 现场执行手册
+
+> 测试阶段 · Windows 11 · SOLIDWORKS 2023 SP5 · 环境从零建（Python / winget / Git / uv / mcp.json）+ 六层验证 + 实测坑排查
+>
+> 原文件：`SolidWorks-MCP-现场执行手册.html`（2026-12-09 生成，12-10 扩充 Python 章节）；本文件为其 Markdown 等价版，正文内容保持原样。
+>
+> **A · 环境从零建** · **B · V0–V5 验证** · **C · 四坑排查** · **命令可溯源**
+
+---
+
+## 前置判断 · 部署拓扑（先确认，否则后面全白做）
+
+> **这个 MCP server 是 stdio 本地服务，通过 COM 附加到「正在运行」的 SolidWorks，官方没有提供 HTTP/远程 transport。**
+>
+> 因此 **WorkBuddy 客户端与 SolidWorks 必须在同一台 Windows 机器上**。
+
+| 你的拓扑                                         | 可行性        | 处理                                                                |
+| -------------------------------------------- | ---------- | ----------------------------------------------------------------- |
+| WorkBuddy 和测试机（装 SW2023 SP5 的 Win11）**是同一台** | ✅ 直接可行     | 按本手册 A → B → C 顺序执行                                               |
+| WorkBuddy 在这台电脑，SW 在**另一台**测试机               | ❌ stdio 不通 | 二选一：① 在测试机上装 WorkBuddy，人机交互在测试机完成；② 放弃跨机方案，不要试图用网络转发 stdio（官方未支持） |
+
+*依据：README Requirements「Windows, with SolidWorks installed, licensed and running」；Troubleshooting「No running SolidWorks found ... attaches to the active instance via GetActiveObject」。仓库未提供远程 transport。*
+
+---
+
+## A · 环境从零建（每一步都有命令与判据）
+
+以下命令在**与 SolidWorks 同机的 Windows PowerShell** 中执行。路径用 `$env:USERPROFILE` 自动适配测试机用户名。按顺序做，每步确认判据再往下。
+
+### A0 · 环境体检：一次看清缺什么
+
+```powershell
+winget --version
+python --version
+py --list
+pip --version
+git --version
+uv --version
+uvx --version
+```
+
+逐条看输出，缺哪个补哪个（后面各节对应）。**注意**：Win11 上 `python` 可能触发 Microsoft Store 跳转而非真实解释器——见 A2 的坑 1。
+
+> **哪些是真正必需的？**
+>
+> - **uv / uvx：必需**。它是启动 server 的载体。
+> - **Python：不是严格必需，但强烈建议装**。README 原文「Python 3.11+ (uv fetches one if needed)」——uv 会自己取一个。但装了便于跑 A2/A3 验证和 V1/V4/V5 的开发脚本。
+> - **Git：仅深度验证需要**（V1/V4/V5 要 clone 仓库）。只做 V2/V3 可不装。
+> - **winget：强烈建议有**，是装 uv/Python/Git 最省事的方式。
+
+### A1 · 确认 winget 可用
+
+```powershell
+winget --version
+```
+
+Win11 一般自带「应用安装程序」（App Installer）即含 winget。若提示找不到命令：开始菜单搜 `App Installer` 打开一次完成初始化，或到 Microsoft Store 更新/安装它。*（winget 是 Windows 包管理器，Python/Git/uv 官方安装文档都给出了 winget 方式。）*
+
+### A2 · 安装 Python（详细）
+
+#### 2.1 选哪个版本 —— 先说结论
+
+| 来源              | 给出的版本                 | 说明                                                             |
+| --------------- | --------------------- | -------------------------------------------------------------- |
+| README 硬性要求     | **≥ 3.11**            | 原文「Python 3.11+ (uv fetches one if needed)」；只写了下限，**没有写上限**    |
+| Microsoft Learn | 3.14 或更高              | 其 winget 示例为 `winget install Python.Python.3.14`               |
+| python.org 当前最新 | 3.15.3（2026-12-08 发布） | 官网提供 64-bit Windows installer；同页还有 Python install manager 26.4 |
+
+> **测试机建议装 3.13 或 3.14，不要追 3.15.3。** 理由：3.15.3 在 2026-12-08 发布，到今天（12-09）只有一天，属于刚出炉的尝鲜版；而本方案的依赖链（PyPI 包、pywin32/makepy 早期绑定）在 3.13/3.14 上有更成熟的兼容性。README 只保证 ≥3.11，没有对 3.15 做任何声明——追新等于自己承担兼容风险。本机已核实为 **Python 3.13.14**，可作为参考基线。
+
+#### 2.2 路径 A · winget 安装（推荐，最省事）
+
+```powershell
+winget install Python.Python.3.14 -e
+# 或指定 3.13：
+winget install Python.Python.3.13 -e
+```
+
+*包 ID 来源：Microsoft Learn「Set up your Python development environment on Windows」原文示例 `winget install Python.Python.3.14`。3.13 的包 ID 按同一命名规则列出，安装前可用 `winget search Python.Python` 确认本机 winget 源里实际存在的版本。*
+
+#### 2.3 路径 B · python.org 安装器（需要 GUI 交互）
+
+1. 打开 [python.org/downloads/windows/](https://www.python.org/downloads/windows/)，在 `Python 3.13.x` 或 `3.14.x` 条目下点 **Windows installer (64-bit)**（文件名形如 `python-3.13.x-amd64.exe`）。**不要**下 embeddable package（那是嵌入式包，不含 pip 和完整安装流程）。
+2. 双击运行安装器。
+3. **关键一步**：勾选窗口底部的 `Add python.exe to PATH`（官方培训文档原文："On Windows, make sure to check Add Python to PATH before clicking Install Now"）。**漏勾会导致后面所有 `python` / `pip` 命令找不到。**
+4. 点 **Install Now**，等进度条走完。若弹 UAC 提权，点「是」。
+5. 完成后**关闭并重新打开 PowerShell**（PATH 变更不会作用于已开窗口）。
+
+*来源：Microsoft Learn 培训模块「Install Python and VS Code」原文步骤；python.org 下载页提供各版本 Windows installer 链接。*
+
+#### 2.4 路径 C · Microsoft Store（最简，但注意差异）
+
+Microsoft Store 搜 Python 安装。Microsoft Learn 说明：**Store 版会自动配置 PATH 并提供自动更新**，装完即可 `python --version` 验证。**但 Store 版不含 `py` launcher** —— Learn 原文：「the py command is not included」。
+
+#### 2.5 验证 Python 安装
+
+```powershell
+python --version
+py --list
+where python
+```
+
+**判据：** `python --version` 打印 3.11+ 的版本号；`where python` 指向你刚装的路径（python.org 版通常在 `%LOCALAPPDATA%\Programs\Python\...`）。
+
+#### 2.6 Python 安装的两个高频坑（Microsoft Learn 原文）
+
+> **坑 1：跑 `python` 却打开了 Microsoft Store。** 这是 Windows 的「应用执行别名」快捷方式在作祟。处理：开始菜单搜「管理应用执行别名」(Manage app execution aliases)，进入后把 `App Installer` 下两条 Python 相关条目关掉。若已从 python.org 安装并勾选了 Add to PATH，新 `python` 命令会优先于该快捷方式。
+>
+> **坑 2：`py` 命令找不到。** Learn 明确：`py.exe` launcher 只对 python.org 安装的版本有效，Store 版没有。不影响本方案（我们用 `python` 和 `uv`，不依赖 py），但若你习惯用 py，请走路径 A 或 B。
+
+### A3 · 确认 pip（开发验证脚本需要）
+
+```powershell
+python -m pip --version
+python -m pip install --upgrade pip
+```
+
+**判据：** 第一条打印 pip 版本与关联的 Python 路径。用 `python -m pip` 而非裸 `pip`，可避免多 Python 版本时 pip 指向错解释器。*说明：V2/V3 用 uvx 拉包，不依赖 pip；但 V1/V4/V5 的 `pip install -e .[dev]` 需要它。Microsoft Learn 也提示 pip 安装到无权限目录会失败，建议用虚拟环境——我们正是用 `python -m venv .venv`。*
+
+### A4 · 安装 Git（仅深度验证需要）
+
+```powershell
+winget install --id Git.Git -e --source winget
+git --version
+```
+
+*来源：git-scm.com 官方下载页「Using winget tool」原文命令。官方特别注明：**winget 里的 `Git.Git` 包不是 Git for Windows 项目维护的，可能偏离官方最新版本**。若你要求版本严格对齐，从 git-scm.com 下载 x64 Standalone Installer（当前 2.56.1）手动安装。*
+
+**判据：** `git --version` 返回版本号。装完需重开 PowerShell 才能识别。
+
+### A5 · 安装 uv（必需）
+
+#### 方法 1 · winget（uv 官方文档列出，推荐）
+
+```powershell
+winget install --id=astral-sh.uv -e
+```
+
+#### 方法 2 · 独立安装器（winget 不可用或公司网络受限时）
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+*来源：uv 官方文档 Installation methods → WinGet / Standalone installer，逐字引用。*
+
+### A6 · 验证 uv / uvx 并刷新 PATH
+
+关闭并重新打开 PowerShell（winget 装完 PATH 不会在当前会话生效），然后：
+
+```powershell
+uv --version
+uvx --version
+```
+
+**判据：** 两条命令都打印版本号。**若提示"不是内部或外部命令"**：重开终端；仍不行则手工把 `%LOCALAPPDATA%\Programs\uv`（独立安装器为 `%USERPROFILE%\.local\bin`）加入 PATH。
+
+### A7 · 建 WorkBuddy 配置目录
+
+```powershell
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.workbuddy"
+```
+
+若测试机已装 WorkBuddy，目录通常已存在，此命令无副作用。
+
+### A8 · 写 mcp.json（标准配置）
+
+整段复制执行（用无 BOM 的 UTF-8 写入，避免 JSON 解析问题）：
+
+```powershell
+$cfg = @'
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "uvx",
+      "args": ["solidworks-mcp"]
+    }
+  }
+}
+'@
+[System.IO.File]::WriteAllText("$env:USERPROFILE\.workbuddy\mcp.json", $cfg, (New-Object System.Text.UTF8Encoding $false))
+```
+
+**判据：** 文件生成在 `C:\Users\<你的用户名>\.workbuddy\mcp.json`。
+
+#### 变体 A8-TLS · 公司网络做 TLS 检查、uvx 下载报证书错时
+
+把 args 改为（README 指定 `--system-certs`，放在包名前面）：
+
+```json
+"args": ["--system-certs", "solidworks-mcp"]
+```
+
+#### 变体 A8-MULTI · 同一 SolidWorks 会接多个 MCP 客户端时
+
+```json
+"env": { "SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF": "1" }
+```
+
+*README 原文要求「Start every server with the environment variable ...」但未给 JSON 片段；`env` 是 MCP 配置标准字段。退路：启动 WorkBuddy 前先执行 `$env:SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF = "1"`。你目前只接 WorkBuddy 一个客户端，可先不加。*
+
+### A9 · 校验 JSON 语法
+
+```powershell
+Get-Content "$env:USERPROFILE\.workbuddy\mcp.json" -Raw | ConvertFrom-Json
+```
+
+**判据：** 能正常输出 `mcpServers → solidworks → command: uvx`。若报解析错误，回到 A8 检查引号是否全为英文直引号。
+
+### A10 · 在 WorkBuddy 里信任新服务（关键，不会自动生效）
+
+- [ ] 确认测试机上已安装并登录 WorkBuddy（stdio 链路要求与 SW 同机）
+- [ ] 打开 WorkBuddy → 连接器管理页 → 右上角「自定义连接器」入口
+- [ ] 找到 `solidworks`，点「信任」
+- [ ] 新建对话，确认工具列表里出现 solidworks 的工具（README 原文 88 个）
+
+*依据：WorkBuddy 平台机制——写完 mcp.json 需到自定义连接器入口点「信任」才会加载。*
+
+### A ✓ · 环境就绪判定
+
+> `uvx --version` 可用、`mcp.json` 校验通过、WorkBuddy 里能看到 solidworks 工具列表 —— 三项同时成立，进入 B 节验证。
+
+---
+
+## B · V0–V5 六层验证操作清单
+
+每层有明确判据。任一层不通过就**停在本层**，按 C 节排查，不要带着问题往下走。
+
+### V0 · 环境层
+
+- [ ] `python --version` → 3.11 以上（建议 3.13/3.14）
+- [ ] `uv --version` / `uvx --version` 均返回版本号
+- [ ] Git 已装（仅做深度验证时需要）
+- [ ] SW2023 SP5 已安装、许可激活、能手工新建并保存零件
+- [ ] 默认零件模板为 Y-up（若被改过：建 Y-up 零件存为 `.prtdot` → Tools > Options > System Options > Default Templates）
+- [ ] 关闭 `Enhanced graphics performance` 并重启 SW（Tools > Options > System Options > Performance）
+- [ ] SolidWorks 已启动并保持打开（server 只附加，不启动）
+
+**通过判据：全勾。** **失败：停在 V0，按 C 节对应项排查。**
+
+### V1 · COM 连通层 `需 Git + clone 仓库`
+
+```powershell
+git clone https://github.com/hjbaard/SolidWorks-MCP.git
+cd SolidWorks-MCP
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .[dev]
+.\.venv\Scripts\python.exe scripts\probe_connection.py
+```
+
+- [ ] 仓库 clone 成功、venv 建好、开发依赖装完
+- [ ] `probe_connection.py` 输出 SW 版本与语言，无 "No running SolidWorks found"
+
+**通过判据：读到运行中的 SolidWorks 实例信息。** **失败：确认 SW 先启动；首次调用慢属 `gen_py` 生成，等它完成。**
+
+### V2 · 2023 SP5 兼容层（本次最关键）
+
+```powershell
+uvx solidworks-mcp --selftest
+```
+
+- [ ] selftest 执行完成，**完整输出已留存**（成功失败都留）
+- [ ] 输出显示 SW 版本、语言、模板状态
+- [ ] 各工具区检查全绿
+- [ ] 若有 enum / 方法签名类失败 → 已跑 `scripts\introspect_api.py` 重检本机 typelib
+
+**通过判据：全绿。** **失败：这是 2023 SP5 未官方验证的真实风险点，把输出贴回给我逐项判读。**
+
+*README 原文：2020 SP5 / 2025 / 2026 / 2027 全项通过；2024 SP5 曾仅材料检查未过、现已修复。**2023 SP5 无记录**，故本层是唯一判据。*
+
+### V3 · WorkBuddy 端到端功能层
+
+在 WorkBuddy 对话窗口粘贴（README 原文提示词，自带校验）：
+
+```text
+Design a 100 × 80 × 8 mm mounting plate with a Ø16 mm centre bore,
+four counterbored M5 holes 12 mm from the corners and R5 corners.
+Check the volume against your own calculation, then export a fine STL.
+```
+
+- [ ] ① 体积与手算一致
+- [ ] ② STL 文件实际落盘（到输出目录确认文件存在）
+- [ ] ③ 全程返回 `{ok:true}`，无 `{ok:false,error}`
+
+**通过判据：三信号同时成立。少一个都不算通过。**
+
+### V4 · Agent 全链路纠错层 `需 clone 仓库`
+
+```powershell
+.\.venv\Scripts\python.exe scripts\m1_block.py
+.\.venv\Scripts\python.exe scripts\m2_parametric.py
+.\.venv\Scripts\python.exe scripts\test_mcp_server.py
+```
+
+- [ ] M1：新零件→矩形草图→拉伸→质量属性，体积匹配手算
+- [ ] M2：改命名尺寸→重建→体积按预期变化
+- [ ] M3：stdio 全 MCP 循环 build→measure→correct→export STEP/STL + screenshot
+
+**通过判据：三项脚本均通过。** **失败：属进阶能力问题，不影响 V2/V3 的基础可用性。**
+
+### V5 · 稳定性层 `需 clone 仓库`
+
+```powershell
+.\.venv\Scripts\python.exe scripts\m5_demo_bracket.py
+```
+
+- [ ] M5：支架零件每一步尺寸均验证通过，导出精细 STL
+- [ ] 连续多次工程图调用，耗时不递增、尺寸数不为 0
+- [ ] 若接多客户端：加 `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` 后无输入尺寸弹窗卡死
+
+**通过判据：三项全过 → 测试阶段验收完成，可进入扩展能力评估。**
+
+> V1/V4/V5 需要 clone 仓库装开发依赖；**V2/V3 不需要**，uvx 直接拉 PyPI 包即可。日常验收做到 V3 就够。
+
+---
+
+## C · 企业环境 4 条实测坑排查清单
+
+全部来自 README Troubleshooting 原文，不是推测。按「症状 → 原因 → 处理 → 验证」组织。
+
+### 坑 1 · 公司网络 TLS 检查导致 uvx 下载失败
+
+| 环节 | 内容                                                                                                                             |
+| -- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 症状 | `uvx` 拉取 `solidworks-mcp` 时报证书错误（certificate errors），发生在检查 TLS 的公司网络里                                                          |
+| 原因 | 企业中间人代理替换证书，uv 默认不信任 Windows 证书存储                                                                                              |
+| 处理 | README 指定：改用 `uvx --system-certs solidworks-mcp`（用 Windows 信任的证书）。对应 mcp.json 改 `"args": ["--system-certs", "solidworks-mcp"]` |
+| 验证 | 终端直接跑 `uvx --system-certs solidworks-mcp --selftest` 能正常下载并执行                                                                  |
+
+
+### 坑 2 · 多客户端调用卡在"输入尺寸值"弹窗约两分钟
+
+| 环节 | 内容 |
+| --- | --- |
+| 症状 | 同一 SolidWorks 挂多个 server 或 MCP 客户端时，某次调用等约 2 分钟；界面停在输入尺寸值弹窗 |
+| 原因 | 每次工具调用会关闭 SW 全局的该选项、结束时恢复；两个 server 互相覆盖，一个在调用中另一个把它打开 |
+| 处理 | 每个 server 都以环境变量 `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` 启动：附加时就关闭该选项并全程保持关闭 |
+| 验证 | 多客户端并发场景下连续调用，不再出现弹窗等待 |
+
+### 坑 3 · 多次调用后图纸变慢、尺寸丢失、SolidWorks 冻结
+
+| 环节 | 内容 |
+| --- | --- |
+| 症状 | `make_drawing` 从 8 秒劣化到 16 秒，随后放置 0 个尺寸，最终 SW 冻结 |
+| 原因 | 启用了 Enhanced graphics performance（README 原文记录了这一组对照数据） |
+| 处理 | Tools > Options > System Options > Performance → 关闭 `Enhanced graphics performance` → 重启 SolidWorks |
+| 验证 | 关闭后同样调用稳定在约 7 秒，尺寸数正常 |
+
+### 坑 4 · 首次调用慢或 EnsureModule 错误
+
+| 环节 | 内容 |
+| --- | --- |
+| 症状 | 第一次 COM 调用明显卡慢，或报 `EnsureModule` 错误 |
+| 原因 | 首次 COM 调用要在临时 `gen_py` 目录生成 makepy 类型库包装；本构建强制早期绑定（early binding） |
+| 处理 | 先等它生成完成；若缓存进入坏状态，删除 `gen_py` 缓存目录后重试 |
+| 验证 | 重试后 `probe_connection.py` 或 selftest 正常返回，无 EnsureModule 错误 |
+
+### 补充 · 两个高频误判（也是原文明确行为）
+
+> - **"No running SolidWorks found"** 不是故障——server 用 `GetActiveObject` 附加，不会替你启动 SW，必须先手工启动。
+> - **`{ok:false,error}`** 不是工具坏了——设计就是 fails loud，会给出可读原因，比"看起来成功"更可信；读错误信息定位即可。
+
+### 补充 · Python / PATH 相关两个坑（来自 Microsoft Learn）
+
+> - **`python` 打开 Microsoft Store** → 开始菜单搜「管理应用执行别名」→ 关掉 App Installer 下的 Python 条目；或重装时勾选 Add python.exe to PATH。
+> - **pip 安装报权限错误** → Learn 说明默认安装位置可能需管理员权限；本方案用 `python -m venv .venv` 虚拟环境规避。
+
+---
+
+## 命令速查（一页带走）
+
+```powershell
+# A0 体检
+winget --version
+python --version ; py --list ; pip --version ; git --version ; uv --version
+
+# A 从零建
+winget install Python.Python.3.14 -e          # Python（建议 3.13/3.14，别追 3.15 尝鲜）
+python -m pip install --upgrade pip
+winget install --id Git.Git -e --source winget  # 深度验证才需要
+winget install --id=astral-sh.uv -e             # uv/uvx（必需）
+uv --version ; uvx --version
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.workbuddy"
+# 写 mcp.json 见 A8（整段 here-string）
+Get-Content "$env:USERPROFILE\.workbuddy\mcp.json" -Raw | ConvertFrom-Json
+# → WorkBuddy 连接器管理页点「信任」
+
+# B 验证
+uvx solidworks-mcp --selftest                      # V2 关键
+# WorkBuddy 对话粘贴验收提示词 → 三信号             # V3 关键
+git clone https://github.com/hjbaard/SolidWorks-MCP.git   # 深度验证才需要
+.\.venv\Scripts\python.exe scripts\probe_connection.py    # V1
+.\.venv\Scripts\python.exe scripts\m5_demo_bracket.py     # V5
+
+# 变体
+uvx --system-certs solidworks-mcp                  # TLS 检查
+env SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1            # 多客户端
+```
+
+*来源：python.org 下载页；Microsoft Learn「Set up your Python development environment on Windows」与培训模块；git-scm.com 下载页；uv 官方安装文档；GitHub hjbaard/SolidWorks-MCP README（Quickstart / Requirements / Troubleshooting / Development）；WorkBuddy MCP 配置机制。核实日期 2026-12-09。*
+
+---
+
+*现场执行手册 · 配合《SolidWorks-MCP-WorkBuddy-部署验证方案.html》使用 · HTML 版勾选状态自动保存在本机浏览器*
+
+---
+
+# 附录 · 2026-12-10 实测状态更新
+
+> **以下内容不属于原手册**，是后续本机实证与核实结论，用于校正上方已过时或需修正的表述。上方正文按要求保持原样未改动。
+
+| 原手册表述 | 实测 / 核实结果 | 结论 |
+| --- | --- | --- |
+| V2「2023 SP5 无记录，故本层是唯一判据」 | 本机 `uvx solidworks-mcp --selftest` **15/15 全绿**，识别 `SOLIDWORKS 2023 (revision 31.5.0), language chinese-simplified`；体积回读 40×20×10→8000 mm³、改 10→25→20000 mm³ 吻合；真实螺纹 M10×1.5 去除 267.969 mm³ vs 手算 267.966；STL/STEP 往返、材料 6061、镜像、雕刻文字、装配体创建全通过 | V2 已通过；README 官方列表仍为 2020 SP5 / 2024 SP5 / 2025 / 2026 / 2027，本机是额外实例 |
+| V0「默认零件模板为 Y-up，若被改过需重建」 | selftest 显示模板 `(none set)`，仍全绿；`part template units: millimetres` 正确 | **不必强制手工设模板**，只要默认模板没被改坏即可 |
+| A2「本机已核实 Python 3.13.14，可作参考基线」 | 12-10 selftest 显示测试机实际 **Python 3.14.11 / pywin32 312 / mcp 1.30.0**，全绿 | 3.14 也已验证可用；两处版本号不同，如实并列，不强行解释 |
+| A10「工具列表出现 88 个工具」 | WorkBuddy 连接器管理页 `solidworks` 绿点、**88/88 工具已启用**；同时出现黄色警告「启用超过 80 个工具可能影响 AI 回复质量」 | A10 已通过；验收阶段可先不动，跑通后按需要逐工具禁用降量 |
+| A9「能正常输出 command: uvx 即通过」 | 用户实测 `ConvertFrom-Json` 打印 `@{solidworks=}` —— 这是 PowerShell 把嵌套对象折叠显示的**正常写法**，不是空值/错误/断开；文件引号为英文直引号、结构正确 | 判据成立。想看全貌用 `ConvertTo-Json -Depth 10` 或逐项取 `.mcpServers.solidworks.command` |
+| V1 / A4 `git clone`（未提网络问题） | 手动 PowerShell 曾报 `Recv failure: Connection was reset`；实测该环境带 `http_proxy=127.0.0.1:49667` 时 curl 200 / `git ls-remote` 成功，手动窗口用户级代理变量为空 | 建议加 `--depth 1`；必要时会话内设 `$env:http_proxy`/`$env:https_proxy` 或用 `git -c http.proxy=...`；仓库已浅克隆到工作区 `SolidWorks-MCP/`（v0.22.0 / ae04021） |
+| 命令速查末行 `env SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` | 这是 **Unix/bash 语法**，本手册全程声明用 PowerShell，该行在 PowerShell 中不会生效 | 应改为 `$env:SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF = "1"`（A8-MULTI 的退路写法才是正确的）；或写入 `mcp.json` 的 `env` 字段 |
+| 未覆盖的工程图问题 | 后续实测：`make_drawing` 出图无图框（26 KB / 36 字符），根因是**企业 `NEVEM-机加.DRWDOT` 内部图纸格式引用失效**（指向不存在的旧公司路径），非 MCP 缺接口。直接用 `NEVEM-通用.slddrt` 建图可出完整企业图框（953 字符） | C 节应补第 5 类问题；修复指引见 `NEVEM模板修复-第一步操作指引.html`；标题栏字段填充仍需给 MCP 加 `set_custom_property` 工具 |
+
+|  |  |
+| --- | --- |
+**PowerShell here-string 实测补充（A8）**：整段一次粘贴执行，结束符 `'@` 必须**顶格单独一行**；若出现 `>>` 续行提示符，说明前面混入了空格，顶格补输 `'@` 即可收尾。终端折行（如 `System.Tex` / `t.UTF8Encoding`）只是窗口宽度导致的显示换行，命令本身完整。写法 `@'...'@ | uv run --with pywin32 --python 3.14 python -` 已实测可用（`PIPE_OK`），注意**不能**写成 `python - @'...'@`。
+
+**继续有效、无需修订的内容：**
+
+- 前置拓扑判断（WorkBuddy 与 SW 必须同机，官方无远程 transport）—— 保持有效。
+- A5 的 `winget install --id=astral-sh.uv -e`（uv 官方原文带等号）—— 已核，正确。
+- C 节四条坑（TLS / 多客户端弹窗 / 增强图形性能 / `gen_py` 缓存）及两个高频误判 —— 全部来自 README 原文，保持有效。
+- V0–V5 分层设计与"任一层不通过就停在本层"的原则 —— 保持有效；日常验收做到 V3 就够。
+- 正版授权前提、COM STA 串行、SolidWorks 保持桌面会话打开 —— 保持有效。
+
+*附录整理于 2026-12-10 · 依据：本机 selftest 输出、WorkBuddy 连接器页截图、mcp.json 校验实测、git 连通性诊断、hjbaard README 原文、uv / python.org / Microsoft Learn / git-scm 官方文档、NEVEM 模板六组 COM 实测*
